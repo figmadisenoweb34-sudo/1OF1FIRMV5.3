@@ -17,10 +17,14 @@ import {
   Image as ImageIcon,
   Lock,
   Edit3,
-  Trash2
+  Trash2,
+  Play,
+  Film,
+  Video
 } from "lucide-react"
 import AdminUniversePanel from "./admin-universe-panel"
 import { useAllEvents, type EventOption } from "@/lib/events-store"
+import { useAfterMovieMedia, type AfterMovieMedia } from "@/lib/aftermovie-store"
 
 interface AdminPanelProps {
   onNavigate: (page: string) => void
@@ -95,6 +99,15 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
   })
   const [isUploading, setIsUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  
+  // AfterMovie Media State
+  const { media: afterMovieMedia, addMedia, deleteMedia, isLoaded: afterMovieLoaded } = useAfterMovieMedia("babadook")
+  const [showAfterMovieModal, setShowAfterMovieModal] = useState(false)
+  const [newMediaType, setNewMediaType] = useState<"image" | "video">("image")
+  const [newMediaSrc, setNewMediaSrc] = useState("")
+  const [newMediaAlt, setNewMediaAlt] = useState("")
+  const [isMediaUploading, setIsMediaUploading] = useState(false)
+  const [mediaUploadError, setMediaUploadError] = useState<string | null>(null)
 
   const allEvents = [...signatureEvents, ...weekendEvents, { id: "other", name: "OTHER EVENT", subtitle: "TELL US MORE", image: "", category: "weekend" as const, isEditable: false }]
   const selectedEventData = allEvents.find(e => e.id === selectedEvent)
@@ -267,6 +280,69 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
       category: "weekend",
       countdownDate: ""
     })
+  }
+
+  // AfterMovie Media Handlers
+  const handleMediaFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // Validate file type based on media type
+    if (newMediaType === "image" && !file.type.startsWith("image/")) {
+      setMediaUploadError("Por favor selecciona un archivo de imagen valido")
+      return
+    }
+    if (newMediaType === "video" && !file.type.startsWith("video/")) {
+      setMediaUploadError("Por favor selecciona un archivo de video valido")
+      return
+    }
+
+    // Validate file size (max 10MB for images, 50MB for videos)
+    const maxSize = newMediaType === "image" ? 10 * 1024 * 1024 : 50 * 1024 * 1024
+    if (file.size > maxSize) {
+      setMediaUploadError(`El archivo debe ser menor a ${newMediaType === "image" ? "10MB" : "50MB"}`)
+      return
+    }
+
+    setIsMediaUploading(true)
+    setMediaUploadError(null)
+
+    try {
+      const base64 = await fileToBase64(file)
+      setNewMediaSrc(base64)
+    } catch (error) {
+      console.error("[v0] Error uploading media file:", error)
+      setMediaUploadError("Error al procesar el archivo")
+    } finally {
+      setIsMediaUploading(false)
+    }
+  }
+
+  const handleAddMedia = () => {
+    if (!newMediaSrc) return
+    
+    addMedia({
+      type: newMediaType,
+      src: newMediaSrc,
+      alt: newMediaAlt || `${newMediaType === "image" ? "Imagen" : "Video"} del aftermovie`,
+      eventId: "babadook"
+    })
+    
+    // Reset form
+    setNewMediaType("image")
+    setNewMediaSrc("")
+    setNewMediaAlt("")
+    setShowAfterMovieModal(false)
+    setMediaUploadError(null)
+  }
+
+  const closeAfterMovieModal = () => {
+    setShowAfterMovieModal(false)
+    setNewMediaType("image")
+    setNewMediaSrc("")
+    setNewMediaAlt("")
+    setMediaUploadError(null)
+    setIsMediaUploading(false)
   }
 
   return (
@@ -605,6 +681,78 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
 
         {/* 1 OF 1 UNIVERSE Section */}
         <AdminUniversePanel />
+
+        {/* VER AFTERMOVIE Section */}
+        <div className="mt-6 sm:mt-8">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Film className="w-4 h-4 sm:w-5 sm:h-5 text-amber-500" />
+              <h2 className="text-lg sm:text-xl font-thin tracking-wider text-white italic">VER AFTERMOVIE</h2>
+            </div>
+            <button 
+              onClick={() => setShowAfterMovieModal(true)}
+              className="px-3 sm:px-4 py-2 border border-amber-500/50 text-amber-500 text-[10px] sm:text-xs tracking-[0.15em] hover:bg-amber-500 hover:text-black transition-all duration-300 flex items-center gap-2"
+            >
+              <Plus className="w-3 h-3 sm:w-4 sm:h-4" />
+              AGREGAR MEDIA
+            </button>
+          </div>
+
+          <div className="bg-white/5 rounded-xl p-4 sm:p-6 border border-white/10">
+            <div className="flex items-center gap-2 mb-4">
+              <Play className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500/70" />
+              <span className="text-white/80 text-[10px] sm:text-xs tracking-[0.15em] sm:tracking-[0.2em]">GALERIA BABADOOK</span>
+              <span className="text-white/40 text-[9px] sm:text-[10px] ml-2">({afterMovieMedia.length} elementos)</span>
+            </div>
+
+            {afterMovieMedia.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 sm:py-12 border-2 border-dashed border-white/10 rounded-xl">
+                <Film className="w-10 h-10 sm:w-12 sm:h-12 text-white/20 mb-3" />
+                <p className="text-white/40 text-xs sm:text-sm">No hay contenido en la galeria</p>
+                <p className="text-white/30 text-[10px] sm:text-xs mt-1">Agrega imagenes o videos para el aftermovie</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 sm:gap-3">
+                {afterMovieMedia.map((item) => (
+                  <div 
+                    key={item.id}
+                    className="relative aspect-square rounded-lg overflow-hidden group bg-white/5"
+                  >
+                    {item.src.startsWith("data:video") ? (
+                      <video src={item.src} className="w-full h-full object-cover" />
+                    ) : (
+                      <img src={item.src} alt={item.alt} className="w-full h-full object-cover" />
+                    )}
+                    
+                    {/* Media Type Badge */}
+                    <div className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] ${
+                      item.type === "video" ? "bg-red-500/80 text-white" : "bg-amber-500/80 text-black"
+                    }`}>
+                      {item.type === "video" ? <Video className="w-2.5 h-2.5" /> : <ImageIcon className="w-2.5 h-2.5" />}
+                    </div>
+                    
+                    {/* Overlay with delete button */}
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <button
+                        onClick={() => deleteMedia(item.id)}
+                        className="p-2 bg-red-500/80 rounded-full text-white hover:bg-red-500 transition-colors"
+                        title="Eliminar"
+                      >
+                        <Trash2 className="w-3 h-3 sm:w-4 sm:h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-4 pt-4 border-t border-white/10">
+              <p className="text-white/40 text-[9px] sm:text-[10px]">
+                Estos elementos se mostraran en la seccion {"\""}VER AFTERMOVIE{"\""} de la pagina del evento BABADOOK.
+              </p>
+            </div>
+          </div>
+        </div>
       </main>
 
       {/* Footer Info Bar */}
@@ -940,6 +1088,175 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
               >
                 <Check className="w-3 h-3 sm:w-4 sm:h-4" />
                 {editingEvent ? "GUARDAR" : "CREAR"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* AfterMovie Media Modal */}
+      {showAfterMovieModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-[#0f0f0f] border border-white/10 rounded-t-2xl sm:rounded-2xl w-full sm:max-w-lg max-h-[85vh] sm:max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-white/10 sticky top-0 bg-[#0f0f0f] z-10">
+              <div>
+                <h2 className="text-lg sm:text-xl font-thin tracking-wider text-white">AGREGAR MEDIA</h2>
+                <p className="text-white/40 text-[10px] sm:text-xs mt-1">Agrega imagen o video al aftermovie</p>
+              </div>
+              <button
+                onClick={closeAfterMovieModal}
+                className="p-1.5 sm:p-2 text-white/40 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+              {/* Media Type Selector */}
+              <div>
+                <label className="block text-white/50 text-[9px] sm:text-[10px] tracking-[0.15em] mb-2">TIPO DE MEDIA</label>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setNewMediaType("image")
+                      setNewMediaSrc("")
+                      setMediaUploadError(null)
+                    }}
+                    className={`flex-1 py-2.5 sm:py-3 px-3 sm:px-4 rounded-lg border text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 transition-all ${
+                      newMediaType === "image"
+                        ? "border-amber-500 bg-amber-500/10 text-amber-500"
+                        : "border-white/20 text-white/60 hover:border-white/40"
+                    }`}
+                  >
+                    <ImageIcon className="w-4 h-4" />
+                    IMAGEN
+                  </button>
+                  <button
+                    onClick={() => {
+                      setNewMediaType("video")
+                      setNewMediaSrc("")
+                      setMediaUploadError(null)
+                    }}
+                    className={`flex-1 py-2.5 sm:py-3 px-3 sm:px-4 rounded-lg border text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 transition-all ${
+                      newMediaType === "video"
+                        ? "border-red-500 bg-red-500/10 text-red-500"
+                        : "border-white/20 text-white/60 hover:border-white/40"
+                    }`}
+                  >
+                    <Video className="w-4 h-4" />
+                    VIDEO
+                  </button>
+                </div>
+              </div>
+
+              {/* File Upload */}
+              <div>
+                <label className="block text-white/50 text-[9px] sm:text-[10px] tracking-[0.15em] mb-2">
+                  SUBIR {newMediaType === "image" ? "IMAGEN" : "VIDEO"}
+                </label>
+                {newMediaSrc ? (
+                  <div className="relative h-40 sm:h-48 rounded-xl overflow-hidden bg-white/5">
+                    {newMediaSrc.startsWith("data:video") || newMediaType === "video" ? (
+                      <video src={newMediaSrc} className="w-full h-full object-cover" controls />
+                    ) : (
+                      <img src={newMediaSrc} alt="Preview" className="w-full h-full object-cover" />
+                    )}
+                    <button
+                      onClick={() => setNewMediaSrc("")}
+                      className="absolute top-2 right-2 p-1.5 bg-black/60 rounded-lg text-white/70 hover:text-red-500 transition-colors"
+                    >
+                      <X className="w-3 h-3 sm:w-4 sm:h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className={`h-40 sm:h-48 border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer ${
+                    newMediaType === "image" 
+                      ? "border-amber-500/30 hover:border-amber-500/50" 
+                      : "border-red-500/30 hover:border-red-500/50"
+                  }`}>
+                    <input
+                      type="file"
+                      accept={newMediaType === "image" ? "image/*" : "video/*"}
+                      onChange={handleMediaFileUpload}
+                      className="hidden"
+                      disabled={isMediaUploading}
+                    />
+                    {isMediaUploading ? (
+                      <>
+                        <div className={`w-6 h-6 sm:w-8 sm:h-8 border-2 ${newMediaType === "image" ? "border-amber-500" : "border-red-500"} border-t-transparent rounded-full animate-spin`} />
+                        <span className={`${newMediaType === "image" ? "text-amber-500" : "text-red-500"} text-[10px] sm:text-xs`}>Cargando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-6 h-6 sm:w-8 sm:h-8 text-white/30" />
+                        <span className="text-white/40 text-[10px] sm:text-xs text-center px-2">
+                          Haz clic para subir {newMediaType === "image" ? "imagen" : "video"}
+                        </span>
+                        <span className="text-white/30 text-[8px] sm:text-[9px]">
+                          {newMediaType === "image" ? "PNG, JPG hasta 10MB" : "MP4, WebM hasta 50MB"}
+                        </span>
+                      </>
+                    )}
+                  </label>
+                )}
+                
+                {/* Error message */}
+                {mediaUploadError && (
+                  <div className="mt-2 p-2 bg-red-500/10 border border-red-500/30 rounded-lg">
+                    <p className="text-red-500 text-[10px] sm:text-xs">{mediaUploadError}</p>
+                  </div>
+                )}
+                
+                {/* Separator */}
+                <div className="flex items-center gap-3 my-3">
+                  <div className="flex-1 h-px bg-white/10"></div>
+                  <span className="text-white/30 text-[9px] sm:text-[10px]">O</span>
+                  <div className="flex-1 h-px bg-white/10"></div>
+                </div>
+                
+                {/* URL Input */}
+                <div>
+                  <label className="block text-white/40 text-[8px] sm:text-[9px] mb-1.5">URL DE {newMediaType === "image" ? "IMAGEN" : "VIDEO"}</label>
+                  <input
+                    type="text"
+                    value={newMediaSrc.startsWith("data:") ? "" : newMediaSrc}
+                    onChange={(e) => setNewMediaSrc(e.target.value)}
+                    placeholder={newMediaType === "image" ? "https://ejemplo.com/imagen.jpg" : "https://ejemplo.com/video.mp4"}
+                    className="w-full bg-white/5 border border-white/20 rounded-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white text-xs sm:text-sm placeholder:text-white/30 focus:outline-none focus:border-amber-500/50"
+                  />
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-white/50 text-[9px] sm:text-[10px] tracking-[0.15em] mb-2">DESCRIPCION (OPCIONAL)</label>
+                <input
+                  type="text"
+                  value={newMediaAlt}
+                  onChange={(e) => setNewMediaAlt(e.target.value)}
+                  placeholder="Ej: Aftermovie Babadook 2025"
+                  className="w-full bg-white/5 border border-white/20 rounded-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white text-xs sm:text-sm placeholder:text-white/30 focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-2 sm:gap-3 p-4 sm:p-6 border-t border-white/10 sticky bottom-0 bg-[#0f0f0f]">
+              <button
+                onClick={closeAfterMovieModal}
+                className="px-4 sm:px-6 py-2.5 sm:py-3 border border-white/20 text-white/70 text-[10px] sm:text-xs tracking-[0.15em] rounded-lg hover:border-white/40 transition-all"
+              >
+                CANCELAR
+              </button>
+              <button
+                onClick={handleAddMedia}
+                disabled={!newMediaSrc}
+                className="px-4 sm:px-6 py-2.5 sm:py-3 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-black text-[10px] sm:text-xs tracking-[0.15em] rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 sm:gap-2"
+              >
+                <Check className="w-3 h-3 sm:w-4 sm:h-4" />
+                AGREGAR
               </button>
             </div>
           </div>

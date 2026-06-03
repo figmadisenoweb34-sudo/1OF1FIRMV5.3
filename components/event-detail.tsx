@@ -5,6 +5,7 @@ import { Calendar, MapPin, Clock, Play, Menu as MenuIcon, ArrowLeft, ChevronDown
 import HamburgerMenu from "./hamburger-menu"
 import TicketSelectorModal from "./ticket-selector-modal"
 import { useEventById } from "@/lib/events-store"
+import { useAfterMovieMedia } from "@/lib/aftermovie-store"
 
 interface EventDetailProps {
   onNavigate?: (page: string) => void
@@ -98,17 +99,11 @@ export default function EventDetail({ onNavigate }: EventDetailProps) {
   // Get event data from store
   const { event, isLoaded } = useEventById("babadook")
   
+  // Get aftermovie media from store
+  const { media: galleryMedia, isLoaded: mediaLoaded } = useAfterMovieMedia("babadook")
+  
   // Target date from store or default: October 30, 2026
   const targetDate = new Date(event?.countdownDate || '2026-10-30T00:00:00')
-
-  const galleryMedia = [
-    { type: "image", src: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=400&q=80", alt: "Babadook event 1" },
-    { type: "image", src: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&q=80", alt: "Babadook event 2" },
-    { type: "image", src: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400&q=80", alt: "Babadook event 3" },
-    { type: "image", src: "https://images.unsplash.com/photo-1429962714451-bb934ecdc4ec?w=400&q=80", alt: "Babadook event 4" },
-    { type: "video", src: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=400&q=80", alt: "Babadook video 1" },
-    { type: "image", src: "https://images.unsplash.com/photo-1504680177321-2e6a879aac86?w=400&q=80", alt: "Babadook event 5" },
-  ]
 
   const openLightbox = (index: number) => {
     setCurrentMediaIndex(index)
