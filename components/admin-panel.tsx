@@ -43,6 +43,16 @@ interface NewEventForm {
   countdownDate: string
 }
 
+// Helper to convert file to base64
+const fileToBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.readAsDataURL(file)
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = (error) => reject(error)
+  })
+}
+
 // Helper para formatear fecha y hora del contador
 const formatCountdownDateTime = (dateTimeStr: string): string => {
   if (!dateTimeStr) return ""
@@ -83,12 +93,46 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
     category: "weekend",
     countdownDate: ""
   })
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
 
   const allEvents = [...signatureEvents, ...weekendEvents, { id: "other", name: "OTHER EVENT", subtitle: "TELL US MORE", image: "", category: "weekend" as const, isEditable: false }]
   const selectedEventData = allEvents.find(e => e.id === selectedEvent)
 
   const handleNewEventChange = (field: keyof NewEventForm, value: string) => {
     setNewEventForm(prev => ({ ...prev, [field]: value }))
+    setUploadError(null)
+  }
+
+  // Handle file upload from local storage
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Por favor selecciona un archivo de imagen valido")
+      return
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError("La imagen debe ser menor a 5MB")
+      return
+    }
+
+    setIsUploading(true)
+    setUploadError(null)
+
+    try {
+      const base64 = await fileToBase64(file)
+      setNewEventForm(prev => ({ ...prev, image: base64 }))
+    } catch (error) {
+      console.error("[v0] Error uploading file:", error)
+      setUploadError("Error al procesar la imagen")
+    } finally {
+      setIsUploading(false)
+    }
   }
 
   const handleCreateEvent = () => {
@@ -112,6 +156,7 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
     }
     
     addEvent(newEvent)
+    
     setNewEventForm({
       name: "",
       subtitle: "",
@@ -205,6 +250,8 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
   const closeModal = () => {
     setShowNewEventModal(false)
     setEditingEvent(null)
+    setUploadError(null)
+    setIsUploading(false)
     setNewEventForm({
       name: "",
       subtitle: "",
@@ -659,7 +706,7 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
                       </div>
                     </div>
                   ) : (
-                    // Weekend Event - Image editable
+                    // Weekend Event - Image editable with file upload
                     <>
                       {newEventForm.image ? (
                         <div className="relative h-32 sm:h-40 rounded-xl overflow-hidden">
@@ -672,18 +719,56 @@ export default function AdminPanel({ onNavigate, onLogout }: AdminPanelProps) {
                           </button>
                         </div>
                       ) : (
-                        <div className="h-32 sm:h-40 border-2 border-dashed border-white/20 rounded-xl flex flex-col items-center justify-center gap-2 hover:border-green-500/50 transition-colors cursor-pointer">
-                          <Upload className="w-6 h-6 sm:w-8 sm:h-8 text-white/30" />
-                          <span className="text-white/40 text-[10px] sm:text-xs">Ingresa URL de imagen</span>
+                        <label className="h-32 sm:h-40 border-2 border-dashed border-white/20 rounded-xl flex flex-col items-center justify-center gap-2 hover:border-green-500/50 transition-colors cursor-pointer">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleFileUpload}
+                            className="hidden"
+                            disabled={isUploading}
+                          />
+                          {isUploading ? (
+                            <>
+                              <div className="w-6 h-6 sm:w-8 sm:h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
+                              <span className="text-green-500 text-[10px] sm:text-xs">Cargando imagen...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="w-6 h-6 sm:w-8 sm:h-8 text-white/30" />
+                              <span className="text-white/40 text-[10px] sm:text-xs text-center px-2">
+                                Haz clic para subir imagen
+                              </span>
+                              <span className="text-white/30 text-[8px] sm:text-[9px]">PNG, JPG hasta 5MB</span>
+                            </>
+                          )}
+                        </label>
+                      )}
+                      
+                      {/* Error message */}
+                      {uploadError && (
+                        <div className="mt-2 p-2 bg-red-500/10 border border-red-500/30 rounded-lg">
+                          <p className="text-red-500 text-[10px] sm:text-xs">{uploadError}</p>
                         </div>
                       )}
-                      <input
-                        type="text"
-                        value={newEventForm.image}
-                        onChange={(e) => handleNewEventChange("image", e.target.value)}
-                        placeholder="https://ejemplo.com/imagen.jpg"
-                        className="mt-2 sm:mt-3 w-full bg-white/5 border border-white/20 rounded-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white text-xs sm:text-sm placeholder:text-white/30 focus:outline-none focus:border-green-500/50"
-                      />
+                      
+                      {/* Separator */}
+                      <div className="flex items-center gap-3 my-3">
+                        <div className="flex-1 h-px bg-white/10"></div>
+                        <span className="text-white/30 text-[9px] sm:text-[10px]">O</span>
+                        <div className="flex-1 h-px bg-white/10"></div>
+                      </div>
+                      
+                      {/* URL Input */}
+                      <div>
+                        <label className="block text-white/40 text-[8px] sm:text-[9px] mb-1.5">URL DE IMAGEN</label>
+                        <input
+                          type="text"
+                          value={newEventForm.image.startsWith("data:") ? "" : newEventForm.image}
+                          onChange={(e) => handleNewEventChange("image", e.target.value)}
+                          placeholder="https://ejemplo.com/imagen.jpg"
+                          className="w-full bg-white/5 border border-white/20 rounded-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white text-xs sm:text-sm placeholder:text-white/30 focus:outline-none focus:border-green-500/50"
+                        />
+                      </div>
                     </>
                   )}
                 </div>
